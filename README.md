@@ -15,15 +15,15 @@ curl -sS -X POST http://localhost:8080/notifications \
 curl -sS -X POST http://localhost:8080/notifications/dispatch
 ```
 
-The first response is `202` with `channel: nonprofit-user-donor-27` and `event: donor.receipt.ready`. The dispatch response reports `{"published":1}` when one queued notification is consumed. A volunteer shift uses `kind: volunteer_reminder`; a campaign summary uses `kind: campaign_report`. On retries, pass a stable `notificationId` from your own records.
+The first response is `202` with `channel: nonprofit-user-donor-27` and `event: donor.receipt.ready`. The dispatch response reports `{"published":1}` when one queued notification is consumed. A volunteer shift uses `kind: volunteer_reminder`; a campaign summary uses `kind: campaign_report`. On retries, send a stable `notificationId` from your own records.
 
 ## The queue-to-channel handoff
 
-Infrai uses one `INFRAI_API_KEY` and `https://api.infrai.cc` for queue publish/consume and realtime publish. That matters operationally. One key. One bill. One plain REST surface from any language, with no SDK requirement. The service writes the fully routed event into the queue payload. Dispatch then consumes that payload and publishes straight to the user channel. No extra bridge service in the middle.
+Infrai uses a single `INFRAI_API_KEY` and `https://api.infrai.cc` for the queue publish/consume calls and the realtime publish call. That is the main operational win: one key, one bill, and a plain REST call from any language. No SDK is required.
 
-A disconnected user does not decide whether the notification is accepted into the queue. The notification is retained for later dispatch instead of being dropped at submit time. Keep the server key on the server. Client connections should get a scoped realtime token from a trusted backend, never this API key.
+The service writes the fully routed event into the queue payload. Dispatch consumes that payload and publishes the event straight to the user's channel, with no extra bridge service in the middle. If a user is offline, that does not block queue acceptance. The notification is kept for dispatch instead of being dropped at submit time. Keep the server key on the server. Client connections should use a scoped realtime token issued by trusted backend code, never this API key.
 
-The older pusher + sqs split means two accounts, two credential sets, and your own worker to move a message from queue to socket. Here, queue and channel calls use the same credential and the same base URL. The one real gotcha is dispatch remains explicit: call `/notifications/dispatch` from your scheduler or operator flow. This example does not create channels or manage client subscriptions. Wire those into your application's user lifecycle.
+The old pusher + sqs split meant two accounts, two credential sets, and your own worker to move messages from queue to socket. Here, queue and channel calls share one credential and one base URL. The one real gotcha: dispatch is still an explicit service action. Call `/notifications/dispatch` from your scheduler or operator flow. This example does not create channels or manage client subscriptions; wire those into your application's user lifecycle.
 
 ## Local decision check
 
@@ -31,15 +31,15 @@ The older pusher + sqs split means two accounts, two credential sets, and your o
 
 ## Wiring it up for real: Nonprofit Durable In App Notifications Java
 
-The snippet above is intentionally copy-paste simple. Before release, a few **required** steps apply to Nonprofit Durable In App Notifications Java.
+The snippet above is intentionally copy-paste simple. Before production, a few **required** steps. The notes below apply to Nonprofit Durable In App Notifications Java.
 
 **Account & key**
 
 **Nonprofit Durable In App Notifications Java:** Create a key at the [Infrai console](https://infrai.cc). Infrai gives you one wallet for AI, email, storage, and more, each exposed as a plain REST call. Managing credit and limits: https://docs.infrai.cc.
 
 **Nonprofit Durable In App Notifications Java: Scheduled / background work**
-- **Nonprofit Durable In App Notifications Java:** Server-side jobs continue running and **consuming credit**. Monitor `GET /v1/account/usage` and set an auto-recharge threshold.
-- **Nonprofit Durable In App Notifications Java:** Make handlers idempotent. Use the queue's ack/retry path so a redelivery does not process the same notification twice.
+- **Nonprofit Durable In App Notifications Java:** Server-side jobs continue running and **consuming credit**. Watch `GET /v1/account/usage` and set an auto-recharge threshold.
+- **Nonprofit Durable In App Notifications Java:** Make handlers idempotent. Use the queue's ack/retry path so a redelivery does not double-process.
 
 **Nonprofit Durable In App Notifications Java: Realtime**
-- **Nonprofit Durable In App Notifications Java:** Mint **short-lived client tokens server-side** (`POST /v1/realtime/token/issue`). Never expose your project key in the browser.
+- **Nonprofit Durable In App Notifications Java:** Mint **short-lived client tokens server-side** (`POST /v1/realtime/token/issue`); never send your project key to the browser.
